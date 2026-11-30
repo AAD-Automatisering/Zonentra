@@ -151,7 +151,7 @@ async def test_zone_device_gets_thermostat_settings_and_band(hass, freezer):
             "number", "set_value", {"entity_id": low_id, "value": 24.8}, blocking=True
         )
 
-    # A fixed preset; building absence would still win.
+    # Temporary Eco; building absence would still win.
     await hass.services.async_call(
         "climate",
         "set_preset_mode",
@@ -206,6 +206,43 @@ async def test_thermostat_is_stored(hass, freezer, hass_storage):
     stored = hass_storage[f"{DOMAIN}.{central.entry_id}.thermostats"]["data"]
     assert stored["zones"]["west"]["preset"] == "eco"
     assert stored["zones"]["west"]["regulation"] is False
+
+
+async def test_eco_preset_expires_at_local_midnight_after_reload(
+    hass, freezer, hass_storage
+):
+    await hass.config.async_set_time_zone("Europe/Amsterdam")
+    # 00:30 local on the day daylight saving time ends.
+    freezer.move_to("2026-10-24T22:30:00+00:00")
+    central, zone = await office(hass, freezer)
+    climate_id = entity(hass, "climate", f"{zone.entry_id}_thermostat")
+    await hass.services.async_call(
+        "climate",
+        "set_preset_mode",
+        {"entity_id": climate_id, "preset_mode": "eco"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    store_key = f"{DOMAIN}.{central.entry_id}.thermostats"
+    until = hass.states.get(climate_id).attributes["preset_until"]
+    assert until == "2026-10-25T23:00:00+00:00"
+    assert hass_storage[store_key]["data"]["zones"]["west"]["preset_until"] == until
+
+    seconds_to_midnight = (
+        dt_util.parse_datetime(until) - dt_util.utcnow()
+    ).total_seconds()
+    await later(hass, freezer, seconds=seconds_to_midnight - 60)
+    assert await hass.config_entries.async_reload(central.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get(climate_id).attributes["chosen_preset"] == "eco"
+    assert hass.states.get(climate_id).attributes["preset_until"] == until
+    await later(hass, freezer, minutes=1)
+
+    thermostat = hass.states.get(climate_id)
+    assert thermostat.attributes["chosen_preset"] == "comfort"
+    assert thermostat.attributes["active_band"] == "comfort"
+    assert thermostat.attributes["preset_until"] is None
+    assert hass_storage[store_key]["data"]["zones"]["west"]["preset"] == "comfort"
 
 
 async def test_room_regulation_switches_steers_and_respects_people(hass, freezer):

@@ -269,6 +269,7 @@ class ZonentraThermostat(ZoneEntity, ClimateEntity):
             "active_band": band,
             "active_band_reason": reason,
             "chosen_preset": thermostat.preset,
+            "preset_until": thermostat.preset_until,
             "manual": thermostat.manual,
             "manual_until": thermostat.manual_until,
             "fan_until": thermostat.fan_until,

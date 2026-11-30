@@ -317,12 +317,13 @@ class BuildingRuntime(
             now,
             self.building.settings.outdoor_max_age_seconds,
         )
+        manual_checks = self._expire_eco_presets(now)
         self._update_room_controller_use(transitions, sources)
         self._occupancy(sources, now)
         if self.active_capable:
             self._sync_zone_limits()
         self._remember_unit_options()
-        bands, comfort, manual, manual_checks = {}, {}, {}, []
+        bands, comfort, manual = {}, {}, {}
         for zone in self.building.zones:
             thermostat = self.thermostat(zone.id)
             bands[zone.id] = active_band(
@@ -919,6 +920,25 @@ class BuildingRuntime(
         for zone_id, item in ((data or {}).get("zones") or {}).items():
             self.thermostats[zone_id] = Thermostat.from_dict(item)
 
+    def _expire_eco_presets(self, now: datetime) -> list[datetime]:
+        checks = []
+        changed = False
+        for zone in self.building.zones:
+            thermostat = self.thermostat(zone.id)
+            if thermostat.preset != "eco" or thermostat.preset_until is None:
+                continue
+            until = dt_util.parse_datetime(thermostat.preset_until)
+            if until is not None and until.tzinfo is not None and now < until:
+                checks.append(until)
+                continue
+            self.thermostats[zone.id] = replace(
+                thermostat, preset="comfort", preset_until=None, **CLEAR_MANUAL
+            )
+            changed = True
+        if changed:
+            self._save_thermostats()
+        return checks
+
     @callback
     def set_thermostat(self, zone_id: str, **changes) -> Thermostat:
         """Validated thermostat change (ValueError with a code), then refresh."""
@@ -931,24 +951,29 @@ class BuildingRuntime(
             and changes["hvac_mode"] not in FLOOR_ONLY_MODES
         ):
             raise ValueError("invalid_hvac_mode")
+        settings = self.building.settings
+        minutes = settings.manual_override_duration_minutes
+        if "preset" in changes:
+            changes["preset_until"] = None
+            if changes["preset"] == "eco":
+                tomorrow = dt_util.now().date() + timedelta(days=1)
+                midnight = dt_util.start_of_local_day(tomorrow)
+                changes["preset_until"] = dt_util.as_utc(midnight).isoformat()
         if "fan_mode" in changes:
             # 0.13.5: auto (or none) is the automatic fan; a fixed speed holds
             # for the manual override time, then the fan is automatic again.
             if changes["fan_mode"] in (None, AUTO_FAN):
                 changes["fan_mode"], changes["fan_until"] = None, None
             else:
-                minutes = self.building.settings.manual_override_duration_minutes
                 changes["fan_until"] = (
                     dt_util.utcnow() + timedelta(minutes=minutes)
                 ).isoformat()
         if changes.get("manual_band") is not None:
             # A manual target is temporary: as long as a manual override.
-            minutes = self.building.settings.manual_override_duration_minutes
             changes["manual_until"] = (
                 dt_util.utcnow() + timedelta(minutes=minutes)
             ).isoformat()
         new = update_thermostat(self.thermostat(zone_id), zone.hysteresis, **changes)
-        settings = self.building.settings
         for band in ("eco", "away"):
             # The room's eco/away band with the central value for unset limits.
             heat, cool = (

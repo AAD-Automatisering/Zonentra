@@ -453,8 +453,11 @@ airco als handmatige bediening kwalificeren.
 herlaad van de centrale configuratie een net gemaakte wijziging niet verliest.
 
 **Band.** `active_band(preset, bezetting)`: bij een afwezig gebouw altijd `away`;
-preset `comfort` volgt de bezetting uit 0.8 (zonder beweging eco); `eco` en
-`away` zijn vaste presets. De thermostaat toont de band die nu geldt als preset en
+preset `comfort` volgt de bezetting uit 0.8 (zonder beweging eco). Een gekozen
+`eco` keert om middernacht in de lokale tijdzone terug naar `comfort`. De runtime
+bewaart het tijdstip in `preset_until`, ook bij herstart. Een `eco` uit oudere
+opslag zonder tijdstip blijft geldig tot de volgende presetkeuze. `away` geldt
+tot een andere preset wordt gekozen. De thermostaat toont de band die nu geldt als preset en
 diens grenzen als doeltemperaturen; de gekozen preset staat in `chosen_preset`. Een
 doeltemperatuur op de thermostaat is een eenmalige handmatige afwijking
 (`manual_*`, de actieve preset blijft zichtbaar): die vervangt de grenzen van de band waarin hij is gezet,

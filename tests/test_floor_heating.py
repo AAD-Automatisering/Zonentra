@@ -609,6 +609,7 @@ async def test_local_floor_options_round_trip(hass):
 async def test_floor_follows_central_and_local_presets_and_manual_override(
     hass, freezer
 ):
+    freezer.move_to("2026-11-30T09:00:00+00:00")
     assert await async_setup_component(hass, "climate", {})
     source = ReportingClimate(C, 0.5, 5, 30)
     await hass.data[DATA_INSTANCES]["climate"].async_add_entities([source])

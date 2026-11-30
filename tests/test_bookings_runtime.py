@@ -121,6 +121,7 @@ async def test_winter_prepares_earlier_than_mild_weather(hass):
 async def test_preparation_and_meeting_boundaries_without_temperature_events(
     hass, freezer, absent
 ):
+    freezer.move_to("2026-11-30T09:00:00+00:00")
     hass.states.async_set("input_boolean.building_present", "off" if absent else "on")
     central, _, _ = await office(
         hass, temperature="21", start=45, presence="input_boolean.building_present"
@@ -132,6 +133,7 @@ async def test_preparation_and_meeting_boundaries_without_temperature_events(
     await later(hass, freezer, minutes=10)
     assert runtime.booking_plans["west"].status == "preparing"
     assert runtime.zone_bands["west"] == ("comfort", "booking_preparing")
+    assert runtime.thermostat("west").preset == "eco"
     await later(hass, freezer, minutes=35)
     assert runtime.booking_plans["west"].status == "meeting"
     assert runtime.zone_bands["west"] == ("comfort", "booking_meeting")

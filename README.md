@@ -157,6 +157,9 @@ Wachttijden, apparaatbeschikbaarheid en beveiligingen blijven gelden.
 | Ruimteagenda | Koppel per ruimte een calendar-entiteit voor adaptieve comfortvoorbereiding |
 
 Standaard is comfort 21–24 °C, eco 19–26 °C en afwezig 16–30 °C.
+Kies je **Eco** op de ruimtethermostaat, dan keert de gekozen preset om
+middernacht terug naar **Comfort**, volgens de tijdzone van Home Assistant.
+Vanaf dan bepalen aanwezigheid, beweging en planning weer de actieve band.
 Handmatige bediening krijgt standaard 30 minuten voorrang. Automatische
 ventilatorregeling volgt daarna weer; de schakelaar **Automatische ventilator**
 laat de ventilatorkeuze volledig aan de gebruiker wanneer hij uit staat. Bekende

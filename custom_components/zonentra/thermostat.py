@@ -10,7 +10,8 @@ small and persistent:
   switched off). The room mode never forces the outdoor unit: the group still
   weighs every room's demand, and a heat-only room waits while its group cools;
 * ``preset``: ``comfort`` (presence and motion still lower the band to eco or
-  away), ``eco`` (which yields to a booking's comfort request), or ``away``;
+  away), temporary ``eco`` (which yields to a booking's comfort request), or
+  ``away``;
 * ``heating_limit`` / ``cooling_limit``: the room's own comfort band, set from
   the thermostat or the number entities. Unset means the configured limits;
 * ``regulation``: whether Zonentra really switches and steers this room's
@@ -98,6 +99,7 @@ class Thermostat:
     unit_hvac_modes: tuple[str, ...] = ()
     unit_fan_modes: tuple[str, ...] = ()
     floor_regulation: bool = False
+    preset_until: str | None = None  # ISO expiry for a temporary Eco preset
 
     @classmethod
     def from_dict(cls, data: Any) -> "Thermostat":
@@ -145,6 +147,9 @@ class Thermostat:
             unit_hvac_modes=_names(data.get("unit_hvac_modes")),
             unit_fan_modes=_names(data.get("unit_fan_modes")),
             floor_regulation=data.get("floor_regulation") is True,
+            preset_until=data.get("preset_until")
+            if data.get("preset") == "eco" and isinstance(data.get("preset_until"), str)
+            else None,
         )
 
     def as_dict(self) -> dict:
