@@ -317,7 +317,7 @@ class BuildingRuntime(
             now,
             self.building.settings.outdoor_max_age_seconds,
         )
-        manual_checks = self._expire_eco_presets(now)
+        manual_checks = self._expire_thermostat_overrides(now)
         self._update_room_controller_use(transitions, sources)
         self._occupancy(sources, now)
         if self.active_capable:
@@ -920,24 +920,47 @@ class BuildingRuntime(
         for zone_id, item in ((data or {}).get("zones") or {}).items():
             self.thermostats[zone_id] = Thermostat.from_dict(item)
 
-    def _expire_eco_presets(self, now: datetime) -> list[datetime]:
+    def _expire_thermostat_overrides(self, now: datetime) -> list[datetime]:
         checks = []
         changed = False
         for zone in self.building.zones:
             thermostat = self.thermostat(zone.id)
-            if thermostat.preset != "eco" or thermostat.preset_until is None:
-                continue
-            until = dt_util.parse_datetime(thermostat.preset_until)
-            if until is not None and until.tzinfo is not None and now < until:
-                checks.append(until)
-                continue
-            self.thermostats[zone.id] = replace(
-                thermostat, preset="comfort", preset_until=None, **CLEAR_MANUAL
-            )
-            changed = True
+            updated = thermostat
+            if thermostat.preset_until is not None:
+                until = dt_util.parse_datetime(thermostat.preset_until)
+                if until is not None and until.tzinfo is not None and now < until:
+                    checks.append(until)
+                else:
+                    updated = replace(
+                        updated, preset="comfort", preset_until=None, **CLEAR_MANUAL
+                    )
+            if thermostat.off_until is not None:
+                until = dt_util.parse_datetime(thermostat.off_until)
+                if until is not None and until.tzinfo is not None and now < until:
+                    checks.append(until)
+                else:
+                    mode = "off"
+                    if until is not None and until.tzinfo is not None:
+                        mode = thermostat.resume_hvac_mode or "off"
+                        if zone.id in self.building.floor_only_zones:
+                            if mode == "heat_cool":
+                                mode = "heat"
+                            elif mode not in FLOOR_ONLY_MODES:
+                                mode = "off"
+                    updated = replace(
+                        updated, hvac_mode=mode, off_until=None, resume_hvac_mode=None
+                    )
+            if updated is not thermostat:
+                self.thermostats[zone.id] = updated
+                changed = True
         if changed:
             self._save_thermostats()
         return checks
+
+    @staticmethod
+    def _next_local_midnight() -> str:
+        tomorrow = dt_util.now().date() + timedelta(days=1)
+        return dt_util.as_utc(dt_util.start_of_local_day(tomorrow)).isoformat()
 
     @callback
     def set_thermostat(self, zone_id: str, **changes) -> Thermostat:
@@ -953,12 +976,22 @@ class BuildingRuntime(
             raise ValueError("invalid_hvac_mode")
         settings = self.building.settings
         minutes = settings.manual_override_duration_minutes
+        current = self.thermostat(zone_id)
         if "preset" in changes:
-            changes["preset_until"] = None
-            if changes["preset"] == "eco":
-                tomorrow = dt_util.now().date() + timedelta(days=1)
-                midnight = dt_util.start_of_local_day(tomorrow)
-                changes["preset_until"] = dt_util.as_utc(midnight).isoformat()
+            changes["preset_until"] = (
+                self._next_local_midnight() if changes["preset"] == "eco" else None
+            )
+        if "hvac_mode" in changes:
+            changes["off_until"] = changes["resume_hvac_mode"] = None
+            if changes["hvac_mode"] == "off":
+                resume_mode = (
+                    current.resume_hvac_mode
+                    if current.hvac_mode == "off"
+                    else current.hvac_mode
+                )
+                if resume_mode is not None:
+                    changes["resume_hvac_mode"] = resume_mode
+                    changes["off_until"] = self._next_local_midnight()
         if "fan_mode" in changes:
             # 0.13.5: auto (or none) is the automatic fan; a fixed speed holds
             # for the manual override time, then the fan is automatic again.
@@ -973,7 +1006,7 @@ class BuildingRuntime(
             changes["manual_until"] = (
                 dt_util.utcnow() + timedelta(minutes=minutes)
             ).isoformat()
-        new = update_thermostat(self.thermostat(zone_id), zone.hysteresis, **changes)
+        new = update_thermostat(current, zone.hysteresis, **changes)
         for band in ("eco", "away"):
             # The room's eco/away band with the central value for unset limits.
             heat, cool = (

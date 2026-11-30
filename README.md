@@ -159,7 +159,9 @@ Wachttijden, apparaatbeschikbaarheid en beveiligingen blijven gelden.
 Standaard is comfort 21–24 °C, eco 19–26 °C en afwezig 16–30 °C.
 Kies je **Eco** op de ruimtethermostaat, dan keert de gekozen preset om
 middernacht terug naar **Comfort**, volgens de tijdzone van Home Assistant.
-Vanaf dan bepalen aanwezigheid, beweging en planning weer de actieve band.
+**Comfort** volgt de normale regeling voor aanwezigheid, beweging en planning.
+Kies je **Uit**, dan hervat de ruimtethermostaat om lokale middernacht de eerdere
+bedrijfsmodus, tenzij je intussen zelf een andere bedrijfsmodus kiest.
 Handmatige bediening krijgt standaard 30 minuten voorrang. Automatische
 ventilatorregeling volgt daarna weer; de schakelaar **Automatische ventilator**
 laat de ventilatorkeuze volledig aan de gebruiker wanneer hij uit staat. Bekende

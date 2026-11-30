@@ -100,6 +100,8 @@ class Thermostat:
     unit_fan_modes: tuple[str, ...] = ()
     floor_regulation: bool = False
     preset_until: str | None = None  # ISO expiry for a temporary Eco preset
+    off_until: str | None = None  # ISO expiry for temporary thermostat Off
+    resume_hvac_mode: str | None = None
 
     @classmethod
     def from_dict(cls, data: Any) -> "Thermostat":
@@ -116,6 +118,15 @@ class Thermostat:
         heat, cool = number("heating_limit"), number("cooling_limit")
         if heat is None or cool is None or heat >= cool:
             heat = cool = None
+        off_until = data.get("off_until")
+        resume_mode = data.get("resume_hvac_mode")
+        if (
+            data.get("hvac_mode") != "off"
+            or not isinstance(off_until, str)
+            or resume_mode not in THERMOSTAT_MODES
+            or resume_mode == "off"
+        ):
+            off_until = resume_mode = None
         manual = {}
         low, high = number("manual_heating_limit"), number("manual_cooling_limit")
         if low is not None and high is not None and low < high:
@@ -150,6 +161,8 @@ class Thermostat:
             preset_until=data.get("preset_until")
             if data.get("preset") == "eco" and isinstance(data.get("preset_until"), str)
             else None,
+            off_until=off_until,
+            resume_hvac_mode=resume_mode,
         )
 
     def as_dict(self) -> dict:

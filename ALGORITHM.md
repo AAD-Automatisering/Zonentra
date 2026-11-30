@@ -472,6 +472,10 @@ Een eigen band moet voldoen aan `verwarmen + 2·hysterese < koelen`, beide 5–3
 ongemoeid; `heat` maakt koelvraag `neutral` (`thermostat_heat_only`), `cool` maakt
 verwarmingsvraag `neutral` (`thermostat_cool_only`), `off`, `dry` en `fan_only` maken
 alle vraag `neutral` (`thermostat_off`, `thermostat_dry`, `thermostat_fan_only`).
+Bij handmatig uitschakelen bewaart de ruimtethermostaat de vorige bedrijfsmodus
+en lokale middernacht in `resume_hvac_mode` en `off_until`. Bij het verstrijken
+van de timer hervat die modus. Een andere gekozen bedrijfsmodus wist de timer.
+Een opgeslagen `off` zonder hervatmodus of tijdstip blijft uit.
 De thermostaat biedt `dry`, `fan_only` en ventilatorstanden alleen aan als alle
 binnenunits van de ruimte ze kennen, en noemt `heat_cool` `auto` als de units dat
 doen (opgeslagen blijft `heat_cool`). Met ruimteregeling zet `plan_room_mode` de

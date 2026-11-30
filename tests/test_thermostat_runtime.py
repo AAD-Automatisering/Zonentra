@@ -245,6 +245,46 @@ async def test_eco_preset_expires_at_local_midnight_after_reload(
     assert hass_storage[store_key]["data"]["zones"]["west"]["preset"] == "comfort"
 
 
+@pytest.mark.parametrize("service", ["turn_off", "set_hvac_mode"])
+async def test_thermostat_off_resumes_previous_mode_at_midnight(hass, freezer, service):
+    await hass.config.async_set_time_zone("Europe/Amsterdam")
+    freezer.move_to("2026-11-30T21:59:56+00:00")  # 22:59:56 local.
+    motion = "binary_sensor.west_motion"
+    hass.states.async_set(motion, "off")
+    central, zone = await office(hass, freezer, occupancy_entity=motion)
+    climate_id = entity(hass, "climate", f"{zone.entry_id}_thermostat")
+    central.runtime_data.set_thermostat("west", hvac_mode="heat", preset="eco")
+    await hass.services.async_call(
+        "climate",
+        "set_preset_mode",
+        {"entity_id": climate_id, "preset_mode": "comfort"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get(climate_id).attributes["active_band"] == "eco"
+    data = {"entity_id": climate_id}
+    if service == "set_hvac_mode":
+        data["hvac_mode"] = "off"
+    await hass.services.async_call("climate", service, data, blocking=True)
+    await hass.services.async_call("climate", service, data, blocking=True)
+    await hass.async_block_till_done()
+    assert (
+        hass.states.get(climate_id).attributes["off_until"]
+        == "2026-11-30T23:00:00+00:00"
+    )
+
+    await later(hass, freezer, minutes=59)
+    assert await hass.config_entries.async_reload(central.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get(climate_id).state == "off"
+    await later(hass, freezer, minutes=1)
+
+    thermostat = hass.states.get(climate_id)
+    assert thermostat.state == "heat"
+    assert thermostat.attributes["off_until"] is None
+    assert thermostat.attributes["active_band"] == "eco"
+
+
 async def test_room_regulation_switches_steers_and_respects_people(hass, freezer):
     mocks = await mock_climate(hass)
     central, zone = await office(hass, freezer, mocks)

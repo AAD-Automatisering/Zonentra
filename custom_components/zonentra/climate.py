@@ -257,6 +257,7 @@ class ZonentraThermostat(ZoneEntity, ClimateEntity):
             "zone_demand": demand.demand,
             "zone_demand_reason": demand.reason,
             "room_regulation": runtime.regulated(self._zone_id),
+            "off_until": thermostat.off_until,
             "window": runtime.windows.get(self._zone_id),
             "safety": runtime.safety.get(self._zone_id, ("unknown",))[0],
         }
